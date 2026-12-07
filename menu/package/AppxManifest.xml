@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 desktop6 com">
+  <Identity Name="RoboPaste.Menu" Publisher="CN=RoboPaste Local Build" Version="0.1.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>RoboPaste</DisplayName>
+    <PublisherDisplayName>RoboPaste Local Build</PublisherDisplayName>
+    <Logo>Assets\150.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="RoboPaste" Executable="RoboPaste.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements AppListEntry="none" DisplayName="RoboPaste" Description="RoboPaste" BackgroundColor="transparent" Square150x150Logo="Assets\150.png" Square44x44Logo="Assets\44.png" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <!-- The 0000 prefix is MediaInfo's workaround for menus that don't show up on some PCs. -->
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="0000RoboPasteCopyTo" Clsid="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b1" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="0000RoboPasteCopyTo" Clsid="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b1" />
+              <desktop5:Verb Id="0000RoboPasteInto" Clsid="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b2" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="0000RoboPasteHere" Clsid="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b3" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="RoboPaste right-click menu">
+              <com:Class Id="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b1" Path="RoboPasteMenu.dll" ThreadingModel="STA" />
+              <com:Class Id="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b2" Path="RoboPasteMenu.dll" ThreadingModel="STA" />
+              <com:Class Id="7b1c3f52-64de-4c0b-9a3e-2f8d51c6e0b3" Path="RoboPasteMenu.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

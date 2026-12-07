@@ -1,0 +1,29 @@
+[package]
+name = "robopaste-menu"
+version = "0.1.0"
+edition = "2021"
+description = "RoboPaste's entries in the Windows 11 short right-click menu"
+
+[lib]
+name = "RoboPasteMenu"
+crate-type = ["cdylib"]
+
+[lints.rust]
+non_snake_case = "allow"
+
+[dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+] }
