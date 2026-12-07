@@ -57,7 +57,12 @@ struct App {
     checked: Option<(Vec<PathBuf>, String, Option<String>)>,
     close: bool,
     raised: u8,
+    /// Opened from Explorer's menu: the files are already chosen.
+    from_menu: bool,
+    height: f32,
 }
+
+const WIDTH: f32 = 420.0;
 
 fn plural(n: usize, one: &str) -> String {
     let s: Vec<u8> = n.to_string().into_bytes();
@@ -79,21 +84,28 @@ fn short(p: &str, max: usize) -> String {
     if n <= max { p.into() } else { format!("...{}", p.chars().skip(n - max).collect::<String>()) }
 }
 
-fn card(ui: &mut egui::Ui, good: Option<bool>, add: impl FnOnce(&mut egui::Ui)) {
+#[derive(Clone, Copy)]
+enum Tone {
+    Plain,
+    Good,
+    Warn,
+}
+
+fn heading(ui: &mut egui::Ui, tone: Tone, text: impl Into<String>) {
     let dark = ui.visuals().dark_mode;
-    let c = |r: u8, g: u8, b: u8| Color32::from_rgb(r, g, b);
-    let fill = match (good, dark) {
-        (Some(true), true) => c(0x1d, 0x35, 0x27),
-        (Some(true), false) => c(0xe3, 0xf3, 0xe8),
-        (Some(false), true) => c(0x3b, 0x31, 0x18),
-        (Some(false), false) => c(0xfb, 0xf0, 0xd9),
-        (None, true) => c(0x2b, 0x2b, 0x2b),
-        (None, false) => c(0xef, 0xef, 0xef),
-    };
-    egui::Frame::new().fill(fill).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        add(ui);
+    let t = RichText::new(text).strong().size(15.0);
+    ui.label(match (tone, dark) {
+        (Tone::Plain, _) => t,
+        (Tone::Good, true) => t.color(Color32::from_rgb(0x8f, 0xd6, 0xa5)),
+        (Tone::Good, false) => t.color(Color32::from_rgb(0x1e, 0x6b, 0x3a)),
+        (Tone::Warn, true) => t.color(Color32::from_rgb(0xf0, 0xc4, 0x6a)),
+        (Tone::Warn, false) => t.color(Color32::from_rgb(0x8a, 0x5a, 0x00)),
     });
+}
+
+/// The one button most people want on each screen.
+fn primary(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).color(Color32::WHITE)).fill(Color32::from_rgb(0, 103, 184))
 }
 
 fn open(what: &std::path::Path) {
@@ -111,17 +123,17 @@ impl App {
         }
     }
 
-    /// The files on the clipboard, into `dest`.
+    /// Copy the files on the clipboard into `dest`. Both ends are known, so it
+    /// starts right away; different files are still asked about.
     fn paste(&mut self, dest: String) {
         self.dest = dest;
         let (files, cut) = shell::clipboard_files();
         self.sources = files;
         if self.sources.is_empty() {
-            self.note = "No files on the clipboard. Copy some in Explorer first (Ctrl+C).".into();
+            self.note = "Copy some files in Explorer first (Ctrl+C).".into();
         } else if cut {
-            self.note = "These files were cut, but RoboPaste only copies. The originals stay.".into();
-        }
-        if self.opts.start_now && !cut {
+            self.note = "These files were cut. RoboPaste copies them and leaves the originals.".into();
+        } else {
             self.start_new();
         }
     }
@@ -255,84 +267,95 @@ impl App {
             self.add(Some(vec![f.path().to_path_buf()]));
         }
 
-        let jobs = std::mem::take(&mut self.unfinished);
         let mut act = None;
-        for j in &jobs {
-            card(ui, Some(false), |ui| {
-                ui.label(RichText::new(format!("Unfinished: {}", j.title())).strong());
-                ui.label(format!("to {}", short(&j.dest.to_string_lossy(), 70)));
-                ui.horizontal(|ui| {
-                    if ui.button("Continue").clicked() {
-                        act = Some((j.clone(), true));
-                    }
-                    if ui.button("Remove from list").on_hover_text("Files already copied stay where they are.").clicked() {
-                        act = Some((j.clone(), false));
-                    }
-                });
+        for j in &self.unfinished {
+            heading(ui, Tone::Warn, format!("Unfinished: {}", short(&j.title(), 40)));
+            ui.horizontal(|ui| {
+                if ui.add(primary("Continue")).on_hover_text(format!("To {}", j.dest.display())).clicked() {
+                    act = Some((j.clone(), true));
+                }
+                if ui.button("Remove").on_hover_text("Files already copied stay where they are.").clicked() {
+                    act = Some((j.clone(), false));
+                }
             });
+            ui.separator();
         }
-        self.unfinished = jobs;
         match act {
             Some((j, true)) => return self.start(j),
             Some((j, false)) => {
                 match store::lock(&j.id) {
                     Some(_l) => self.discard(&j),
-                    None => self.note = "That copy is open in another RoboPaste window.".into(),
+                    None => self.note = "That copy is open in another window.".into(),
                 }
                 self.unfinished = store::unfinished();
             }
             None => {}
         }
 
-        ui.label(RichText::new("Copy").strong());
-        card(ui, None, |ui| {
+        if self.sources.is_empty() {
+            heading(ui, Tone::Plain, "Drop files here");
+        } else {
             let mut remove = None;
-            egui::ScrollArea::vertical().max_height(130.0).auto_shrink([false, true]).show_rows(ui, 24.0, self.sources.len(), |ui, rows| {
+            egui::ScrollArea::vertical().max_height(120.0).auto_shrink([false, true]).show_rows(ui, 20.0, self.sources.len(), |ui, rows| {
                 for i in rows {
+                    let p = &self.sources[i];
                     ui.horizontal(|ui| {
-                        if ui.small_button("x").on_hover_text("Remove").clicked() {
+                        if ui.add(egui::Button::new("×").small().frame(false)).on_hover_text("Remove").clicked() {
                             remove = Some(i);
                         }
-                        let p = self.sources[i].to_string_lossy();
-                        ui.label(short(&p, 72)).on_hover_text(&*p);
+                        ui.label(short(&engine::target_name(p), 52)).on_hover_text(p.to_string_lossy());
                     });
                 }
             });
             if let Some(i) = remove {
                 self.sources.remove(i);
             }
-            if self.sources.is_empty() {
-                ui.label("Drop files or folders here, or add them:");
-            }
+        }
+        if !self.from_menu || self.sources.is_empty() {
             ui.horizontal(|ui| {
-                if ui.button("Add files...").clicked() {
+                if ui.button("Add files").clicked() {
                     let f = rfd::FileDialog::new().pick_files();
                     self.add(f);
                 }
-                if ui.button("Add folders...").clicked() {
+                if ui.button("Add folders").clicked() {
                     let f = rfd::FileDialog::new().pick_folders();
                     self.add(f);
                 }
             });
-        });
+        }
 
-        ui.label(RichText::new("To").strong());
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.dest).desired_width(ui.available_width() - 100.0).hint_text("Destination folder"));
-            if ui.button("Browse...").clicked() {
+            ui.add(egui::TextEdit::singleline(&mut self.dest).desired_width(ui.available_width() - 90.0).margin(egui::vec2(8.0, 5.0)).hint_text("Copy to"));
+            if ui.button("Browse").clicked() {
                 if let Some(d) = rfd::FileDialog::new().set_directory(self.dest.trim()).pick_folder() {
                     self.dest = d.to_string_lossy().into_owned();
                 }
             }
         });
 
-        ui.add_space(4.0);
-        let o = &mut self.opts;
-        ui.checkbox(&mut o.verify, "Verify with checksums").on_hover_text("Reads every file back from both disks after copying and compares them (XXH3-128).\nTakes about as long as the copy itself.");
-        ui.checkbox(&mut o.autostart, "Continue automatically after a restart").on_hover_text("Adds a startup entry while the copy runs and removes it when it's done.\nContinues when you sign in to Windows.");
-        egui::CollapsingHeader::new("More options").show(ui, |ui| {
+        let problem = self.problem();
+        // An empty form explains itself; only real problems need words.
+        if let Some(p) = problem.as_ref().filter(|_| !self.sources.is_empty() && !self.dest.trim().is_empty()) {
+            ui.label(p);
+        }
+        if !self.note.is_empty() {
+            ui.label(&self.note);
+        }
+        if ui.add_enabled(problem.is_none(), primary("Copy")).clicked() {
+            return self.start_new();
+        }
+
+        let mut r = None;
+        if self.menu != shell::Menu::Short && !self.from_menu {
+            let help = "Windows 11 only allows signed entries in its short menu, so Windows asks for administrator permission to trust RoboPaste's certificate (certutil).";
+            r = ui.button("Add to right-click menu").on_hover_text(help).clicked().then(shell::install);
+        }
+        egui::CollapsingHeader::new("Options").show(ui, |ui| {
+            let o = &mut self.opts;
+            ui.checkbox(&mut o.verify, "Verify with checksums").on_hover_text("Reads every file back from both disks after copying and compares them.\nTakes about as long as the copy itself.");
+            ui.checkbox(&mut o.autostart, "Continue after a restart").on_hover_text("When you sign in to Windows. Uses a startup entry that only exists while a copy runs.");
             egui::Grid::new("more").num_columns(2).show(ui, |ui| {
-                ui.label("Files at the same time").on_hover_text("Robocopy /MT\nAutomatic uses 8 for many small files, otherwise 1.");
+                ui.label("Files at once").on_hover_text("Robocopy /MT\nAutomatic uses 8 for many small files, otherwise 1.");
                 egui::ComboBox::from_id_salt("mt").selected_text(if o.threads == 0 { "Automatic".into() } else { o.threads.to_string() }).show_ui(ui, |ui| {
                     ui.selectable_value(&mut o.threads, 0, "Automatic");
                     for n in [1, 4, 8, 16, 32] {
@@ -340,12 +363,10 @@ impl App {
                     }
                 });
                 ui.end_row();
-                ui.label("Retries").on_hover_text("Robocopy /R\nFor files that are locked or can't be read.");
+                ui.label("Retries").on_hover_text("Robocopy /R and /W\nFor files that are locked or can't be read, and the wait between tries.");
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut o.retries).range(0..=100));
-                    ui.label("with");
                     ui.add(egui::DragValue::new(&mut o.wait).range(0..=300).suffix(" s"));
-                    ui.label("between");
                 });
                 ui.end_row();
                 ui.label("Skip files").on_hover_text("Robocopy /XF\nApplies inside folders. Separate with semicolons.");
@@ -355,41 +376,14 @@ impl App {
                 ui.add(egui::TextEdit::singleline(&mut o.exclude_dirs).hint_text("CacheClip; Proxy"));
                 ui.end_row();
             });
-            ui.checkbox(&mut o.start_now, "Start right away on Robo-Paste").on_hover_text("Skips this screen. You're still asked before anything is replaced.");
+            if self.menu != shell::Menu::Off && ui.button("Remove from right-click menu").clicked() {
+                r = Some(shell::uninstall());
+            }
         });
-
-        ui.add_space(4.0);
-        if !self.note.is_empty() {
-            ui.label(&self.note);
+        if let Some(r) = r {
+            self.note = r.err().map(|e| format!("That didn't work: {e}")).unwrap_or_default();
+            self.menu = shell::menu();
         }
-        let problem = self.problem();
-        ui.horizontal(|ui| {
-            let b = egui::Button::new(RichText::new("Start copying").strong()).min_size(egui::vec2(130.0, 32.0));
-            if ui.add_enabled(problem.is_none(), b).clicked() {
-                self.start_new();
-            }
-            if let Some(p) = problem {
-                ui.label(p);
-            }
-        });
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            let mut r = None;
-            if self.menu != shell::Menu::Short {
-                let t = if self.menu == shell::Menu::Off { "Add to right-click menu" } else { "Add to the short right-click menu" };
-                let help = "Adds RoboPaste to Explorer's right-click menu and to Start.\n\nWindows 11 only allows signed entries in its short menu, so Windows asks for administrator permission to trust RoboPaste's certificate (certutil).";
-                r = ui.button(t).on_hover_text(help).clicked().then(shell::install);
-            }
-            if self.menu != shell::Menu::Off {
-                ui.label(if self.menu == shell::Menu::Short { "The right-click menu is on." } else { "It's under Show more options now." });
-                r = r.or(ui.small_button("Remove it").clicked().then(shell::uninstall));
-            }
-            if let Some(r) = r {
-                self.note = r.err().map(|e| format!("That didn't work: {e}")).unwrap_or_default();
-                self.menu = shell::menu();
-            }
-        });
     }
 
     fn add(&mut self, files: Option<Vec<PathBuf>>) {
@@ -414,22 +408,17 @@ impl App {
         }
         let job = r.job.clone();
         let active = r.worker.is_some();
-        ui.label(RichText::new(job.title()).strong().size(17.0));
-        ui.label(format!("to {}", short(&job.dest.to_string_lossy(), 76)));
-        ui.add_space(4.0);
+        let name = short(&job.title(), 44);
 
         if r.finished {
             return self.result(ui, &job, &v.outcome);
         }
         if !active {
-            let mut go = false;
-            card(ui, Some(false), |ui| {
-                ui.label(RichText::new("Paused").strong());
-                ui.label("It carries on from here, even if you close this window or restart.");
-                go = ui.button("Continue").clicked();
-            });
-            ui.label(&self.note);
-            if go {
+            heading(ui, Tone::Plain, format!("Paused: {name}"));
+            if !self.note.is_empty() {
+                ui.label(&self.note);
+            }
+            if ui.add(primary("Continue")).clicked() {
                 self.note.clear();
                 self.start(job);
             }
@@ -447,37 +436,36 @@ impl App {
         match &v.phase {
             Phase::Ask { differ, newer, need, free } => {
                 if need > free {
-                    card(ui, Some(false), |ui| {
-                        ui.label(RichText::new("There may not be enough space").strong());
-                        ui.label(format!("The copy needs up to {}, and {} is free.", human(*need), human(*free)));
-                        if *differ == 0 && ui.button("Copy anyway").clicked() {
+                    heading(ui, Tone::Warn, "Not enough space");
+                    ui.label(format!("Needs up to {}, {} free.", human(*need), human(*free)));
+                    if *differ == 0 && ui.button("Copy anyway").clicked() {
+                        answer = Some(Policy::Replace);
+                    }
+                }
+                if *differ > 0 {
+                    heading(ui, Tone::Warn, if *differ == 1 { "Replace 1 existing file?".into() } else { format!("Replace {}?", plural(*differ, "existing file")) });
+                    let some_newer = *newer > 0 && newer < differ;
+                    if *newer > 0 {
+                        ui.label(if some_newer { format!("{} newer than what you're copying.", if *newer == 1 { "1 is".into() } else { format!("{newer} are") }) } else { "Newer than what you're copying.".into() });
+                    }
+                    ui.horizontal(|ui| {
+                        // Only a real third choice when there are both kinds.
+                        if some_newer && ui.button("Replace older").clicked() {
+                            answer = Some(Policy::ReplaceOlder);
+                        }
+                        if ui.button(if some_newer { "Replace all" } else { "Replace" }).clicked() {
                             answer = Some(Policy::Replace);
+                        }
+                        if ui.button(if *differ == 1 { "Keep it" } else { "Keep them" }).clicked() {
+                            answer = Some(Policy::Keep);
                         }
                     });
                 }
-                if *differ > 0 {
-                    card(ui, Some(false), |ui| {
-                        ui.label(RichText::new(format!("{} already there with the same name but different", plural(*differ, "file"))).strong());
-                        ui.label(match *newer {
-                            0 => "The ones at the destination are older.".into(),
-                            n if n == *differ => "The ones at the destination are newer.".into(),
-                            n => format!("{n} of them are newer at the destination."),
-                        });
-                        ui.horizontal(|ui| {
-                            for (p, t) in [(Policy::ReplaceOlder, "Replace older ones"), (Policy::Replace, "Replace all"), (Policy::Keep, "Keep existing")] {
-                                if ui.button(t).clicked() {
-                                    answer = Some(p);
-                                }
-                            }
-                        });
-                    });
-                }
             }
-            Phase::Waiting(why) => card(ui, Some(false), |ui| {
-                ui.label(RichText::new("Waiting for a drive").strong());
+            Phase::Waiting(why) => {
+                heading(ui, Tone::Warn, "Waiting for drive");
                 ui.label(why);
-                ui.label("The copy continues by itself when the drive is back.");
-            }),
+            }
             Phase::Copying | Phase::Verifying => {
                 let now = Instant::now();
                 if r.samples.back().is_none_or(|s| now - s.0 > Duration::from_millis(250)) {
@@ -492,30 +480,25 @@ impl App {
                 };
                 let frac = if total == 0 { 0.0 } else { done as f32 / total as f32 };
                 let verifying = v.phase == Phase::Verifying;
-                ui.label(format!("{} {}", if verifying { "Verifying" } else { "Copying" }, plural(v.files, "file")));
-                ui.add(egui::ProgressBar::new(frac).text(format!("{:.0}%", (frac * 100.0).floor())));
-                let mut line = format!("{} of {}", human(done), human(total));
-                if verifying {
-                    line += " read";
-                }
-                if speed > 1.0 {
-                    line += &format!("  ·  {}/s  ·  about {} left", human(speed as u64), duration((total.saturating_sub(done) as f64 / speed) as u64));
-                }
-                ui.label(line);
-                ui.label(RichText::new(short(&v.current, 84)).weak());
-            }
-            _ => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(format!("Looking through the files... {}", plural(v.files, "file")));
+                heading(ui, Tone::Plain, format!("{} {name}", if verifying { "Verifying" } else { "Copying" }));
+                // Verifying reads both sides; show the size people know.
+                let half = if verifying { 2 } else { 1 };
+                ui.add(egui::ProgressBar::new(frac).desired_height(8.0)).on_hover_text(format!(
+                    "{} of {}, {}\nTo {}\n{}",
+                    human(done / half), human(total / half), plural(v.files, "file"), job.dest.display(), v.current
+                ));
+                ui.label(if speed > 1.0 {
+                    format!("{} left  ·  {}/s", duration((total.saturating_sub(done) as f64 / speed) as u64), human(speed as u64 / half))
+                } else {
+                    " ".into() // keeps the buttons still
                 });
             }
+            _ => heading(ui, Tone::Plain, "Preparing..."),
         }
         if answer.is_some() {
             *r.ctl.answer.lock().unwrap() = answer;
         }
 
-        ui.add_space(8.0);
         let asking = matches!(v.phase, Phase::Ask { .. });
         let mut stop = None;
         match r.ask {
@@ -529,22 +512,18 @@ impl App {
                     }
                 });
             }
-            Some(q) => card(ui, None, |ui| {
-                let (text, yes) = if q == After::Cancel {
-                    ("Cancel this copy? Finished files stay at the destination. Files being copied right now may be left incomplete.", "Cancel the copy")
-                } else {
-                    ("The copy is still running.", "Pause and close")
-                };
-                ui.label(text);
+            Some(q) => {
+                let cancel = q == After::Cancel;
+                ui.label(if cancel { "Finished files stay. The current one may be left incomplete." } else { "You can continue later." });
                 ui.horizontal(|ui| {
-                    if ui.button(yes).clicked() {
+                    if ui.button(if cancel { "Cancel copy" } else { "Pause and close" }).clicked() {
                         stop = Some(q);
                     }
                     if ui.button("Keep copying").clicked() {
                         r.ask = None;
                     }
                 });
-            }),
+            }
         }
         if let Some(s) = stop {
             self.stop(s);
@@ -552,51 +531,38 @@ impl App {
     }
 
     fn result(&mut self, ui: &mut egui::Ui, job: &Job, o: &engine::Outcome) {
-        let good = o.failed.is_empty() && o.mismatched.is_empty();
+        let bad = o.failed.len() + o.mismatched.len();
+        if bad == 0 {
+            heading(ui, Tone::Good, if o.verified { "Copied and verified" } else { "Copied" });
+            ui.label(format!("{}, {}", plural(o.files, "file"), human(o.bytes)));
+        } else {
+            heading(ui, Tone::Warn, format!("{} with problems", plural(bad, "item")));
+            egui::ScrollArea::vertical().max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
+                let wrong = o.mismatched.iter().map(|p| (p, "The copy doesn't match the original."));
+                for (p, why) in wrong.chain(o.failed.iter().map(|f| (&f.0, f.1.as_str()))).take(500) {
+                    ui.label(RichText::new(short(&engine::target_name(p), 52)).strong()).on_hover_text(p.to_string_lossy());
+                    ui.label(why.split(" (os error").next().unwrap_or(why));
+                }
+            });
+        }
+        // Anything that was left out on purpose.
+        if o.kept > 0 {
+            ui.label(format!("{} kept", plural(o.kept, "existing file")));
+        }
+        if o.links > 0 {
+            ui.label(format!("{} skipped", plural(o.links, "link"))).on_hover_text("Symbolic links and junctions, which point to other places.");
+        }
         let mut again = None;
-        card(ui, Some(good), |ui| {
-            let ok = o.files - o.mismatched.len().min(o.files);
-            let what = format!("{}, {}", plural(o.files, "file"), human(o.bytes));
-            ui.label(RichText::new(match (good, o.verified) {
-                (true, true) => format!("Copied and verified: {what}"),
-                (true, false) => format!("Copied: {what}"),
-                _ => format!("Finished with problems. {} OK.", plural(ok.saturating_sub(o.failed.iter().filter(|f| f.1.starts_with("Copied")).count()), "file")),
-            }).strong());
-            if o.kept > 0 {
-                ui.label(format!("{} at the destination left as they were.", plural(o.kept, "different file")));
-            }
-            if o.links > 0 {
-                ui.label(format!("{} skipped (shortcuts to other folders).", plural(o.links, "link")));
-            }
-            if !o.mismatched.is_empty() {
-                ui.label(format!("{} didn't match the original.", plural(o.mismatched.len(), "copied file")));
-            }
-            if !o.failed.is_empty() {
-                ui.label(format!("{} had problems.", plural(o.failed.len(), "item")));
-            }
-            if !good && ui.button("Try those again").clicked() {
+        ui.horizontal(|ui| {
+            if bad > 0 && ui.add(primary("Try again")).clicked() {
                 let mut j = job.clone();
                 j.redo = o.mismatched.clone();
                 again = Some(j);
             }
-        });
-        if !good {
-            egui::ScrollArea::vertical().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-                let bad = o.mismatched.iter().map(|p| (p, "The copy is different from the original."));
-                for (p, why) in bad.chain(o.failed.iter().map(|f| (&f.0, f.1.as_str()))).take(500) {
-                    ui.label(short(&p.to_string_lossy(), 80));
-                    ui.label(RichText::new(why).weak());
-                }
-            });
-        }
-        ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
-                self.close = true;
-            }
             if ui.button("Open folder").clicked() {
                 open(&job.dest);
             }
-            if ui.button("Show log").on_hover_text("Includes the robocopy commands and every checksum.").clicked() {
+            if bad > 0 && ui.button("Log").clicked() {
                 open(&store::log_file(&job.id));
             }
         });
@@ -648,13 +614,22 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         }
 
+        let mut height = 0.0;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::new().inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                let r = egui::Frame::new().inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                     if self.run.is_some() { self.progress(ui) } else { self.setup(ui) }
                 });
+                height = r.response.rect.height();
             });
         });
+        // The window is as tall as its content.
+        let height = (height + 18.0).clamp(90.0, 640.0).ceil();
+        if (height - self.height).abs() > 1.0 {
+            self.height = height;
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(WIDTH, height)));
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -672,11 +647,12 @@ fn main() {
             let Some((files, paste)) = shell::receive_selection() else { return };
             app = App::new();
             app.unfinished.clear();
+            app.from_menu = true;
             if paste {
                 app.paste(files.first().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default());
             } else {
                 if files.is_empty() {
-                    app.note = "Those items aren't normal files, so they can't be copied this way.".into();
+                    app.note = "Those aren't normal files, so they can't be copied.".into();
                 }
                 app.sources = files;
             }
@@ -684,6 +660,7 @@ fn main() {
         "--paste" => {
             app = App::new();
             app.unfinished.clear();
+            app.from_menu = true;
             // Windows turns "D:\" in quotes into D:" - put it right.
             let d = arg.trim_end_matches('"');
             app.paste(if d.len() == 2 && d.ends_with(':') { format!("{d}\\") } else { d.into() });
@@ -703,7 +680,7 @@ fn main() {
 
     let icon = egui::IconData { rgba: shell::icon_rgba(), width: shell::ICON as u32, height: shell::ICON as u32 };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("RoboPaste").with_inner_size([620.0, 560.0]).with_min_inner_size([480.0, 320.0]).with_icon(icon),
+        viewport: egui::ViewportBuilder::default().with_title("RoboPaste").with_inner_size([WIDTH, 170.0]).with_resizable(false).with_maximize_button(false).with_icon(icon),
         centered: true,
         ..Default::default()
     };
@@ -718,9 +695,12 @@ fn main() {
                 f.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "segoe".into());
                 cc.egui_ctx.set_fonts(f);
             }
-            cc.egui_ctx.global_style_mut(|s| {
+            cc.egui_ctx.all_styles_mut(|s| {
                 s.spacing.item_spacing = egui::vec2(8.0, 7.0);
                 s.spacing.button_padding = egui::vec2(10.0, 5.0);
+                // The default grey is hard to read.
+                let text = if s.visuals.dark_mode { Color32::from_gray(0xd0) } else { Color32::from_gray(0x30) };
+                s.visuals.widgets.noninteractive.fg_stroke.color = text;
             });
             Ok(Box::new(app))
         }),

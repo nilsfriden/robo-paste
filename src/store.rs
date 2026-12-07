@@ -19,7 +19,6 @@ pub enum Policy {
 pub struct Options {
     pub verify: bool,
     pub autostart: bool,
-    pub start_now: bool,
     /// 0 = automatic
     pub threads: u32,
     pub retries: u32,
@@ -30,7 +29,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { verify: true, autostart: true, start_now: false, threads: 0, retries: 2, wait: 3, exclude_files: String::new(), exclude_dirs: String::new() }
+        Self { verify: true, autostart: true, threads: 0, retries: 2, wait: 3, exclude_files: String::new(), exclude_dirs: String::new() }
     }
 }
 
