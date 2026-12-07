@@ -2,6 +2,7 @@
 name = "robopaste"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 description = "Right-click robocopy for Windows: resumes after a restart, verifies with checksums"
 
 [dependencies]

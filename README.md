@@ -1,13 +1,29 @@
 # RoboPaste
 
 Robocopy from Explorer's right-click menu, with resume after a restart and
-checksum verification. Windows 10/11, Rust + egui, no admin rights.
+checksum verification. 64-bit Windows 10/11, Rust + egui. Copying needs no
+admin rights.
 
 - **Robo-Paste here**: Ctrl+C files, right-click the destination.
 - **Robocopy to...**: right-click files or folders, then pick a destination.
 - Both are in Windows 11's short menu. For drives, use "Show more options".
 
 It only copies: it never moves or mirrors, and asks before replacing files.
+
+## Download
+
+Get `robopaste-vX.Y.Z.exe` from the [latest release](https://github.com/nilsfriden/robopaste/releases/latest),
+open it and click **Add to right-click menu**. The exe isn't signed, so Windows
+SmartScreen may warn the first time.
+
+Windows 11 only shows signed packages in its short menu, so setup asks for
+administrator permission once, to trust RoboPaste's certificate (added to the
+PC's Trusted People store). Its private key was deleted after signing. Say no
+and the entries are under "Show more options" instead. **Remove it** takes out
+the menu and the certificate.
+
+**Updating:** click **Remove it** in the old version, then add the menu from
+the new one.
 
 ## How it works
 
@@ -36,3 +52,7 @@ certificate and deletes the key. Setup asks for administrator permission once,
 to trust that certificate; removing the menu removes it again.
 
 Use a short folder path; the Microsoft linker fails on very long ones.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
