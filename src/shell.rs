@@ -5,7 +5,7 @@ use crate::disk::wide;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use windows::core::{implement, w, Interface, Ref, Result, BOOL, GUID, PCWSTR};
+use windows::core::{implement, w, Interface, Ref, Result, BOOL, GUID, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::DataExchange::*;
@@ -162,8 +162,8 @@ pub fn install_dir() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Programs\RoboPaste")
 }
 
-fn shortcut() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Start Menu\Programs\RoboPaste.lnk")
+fn shortcut(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Start Menu\Programs").join(name)
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -172,17 +172,27 @@ pub enum Menu {
     Off,
     /// Only under "Show more options".
     Full,
+    /// The short menu, from another version.
+    Old,
     Short,
+}
+
+/// The installed program is the same version as this one.
+fn this_is_installed() -> bool {
+    let me = std::env::current_exe().and_then(std::fs::read);
+    me.is_ok_and(|me| std::fs::read(install_dir().join("RoboPaste.exe")).is_ok_and(|d| d == me))
 }
 
 pub fn menu() -> Menu {
     // The drive entries are there in both modes.
     if classes().and_then(|c| c.open_subkey(VERBS[2].0)).is_err() {
         Menu::Off
-    } else if package_installed() {
-        Menu::Short
     } else {
-        Menu::Full
+        match package() {
+            None => Menu::Full,
+            Some(p) if p.contains(MENU_VERSION) && this_is_installed() => Menu::Short,
+            Some(_) => Menu::Old,
+        }
     }
 }
 
@@ -192,15 +202,24 @@ pub fn menu() -> Menu {
 const MENU_DLL: &[u8] = include_bytes!("../menu/out/RoboPasteMenu.dll");
 const MENU_MSIX: &[u8] = include_bytes!("../menu/out/RoboPasteMenu.msix");
 const MENU_CER: &[u8] = include_bytes!("../menu/out/RoboPasteMenu.cer");
-const MENU_THUMB: &str = include_str!("../menu/out/thumbprint.txt");
+/// Same as in AppxManifest.xml.
+const MENU_VERSION: &str = "_0.4.0.0_";
 const FAMILY: PCWSTR = w!("RoboPaste.Menu_aedx522z31kee");
 
-fn package_installed() -> bool {
+/// Full name of the installed menu package.
+fn package() -> Option<String> {
+    use windows::Win32::Storage::Packaging::Appx::GetPackagesByPackageFamily;
     let (mut n, mut len) = (0, 0);
     unsafe {
-        let _ = windows::Win32::Storage::Packaging::Appx::GetPackagesByPackageFamily(FAMILY, &mut n, None, &mut len, None);
+        let _ = GetPackagesByPackageFamily(FAMILY, &mut n, None, &mut len, None);
+        if n == 0 {
+            return None;
+        }
+        let mut names = vec![PWSTR::null(); n as usize];
+        let mut buf = vec![0u16; len as usize];
+        GetPackagesByPackageFamily(FAMILY, &mut n, Some(names.as_mut_ptr()), &mut len, Some(PWSTR(buf.as_mut_ptr()))).ok().ok()?;
+        Some(String::from_utf16_lossy(&buf))
     }
-    n > 0
 }
 
 fn powershell(script: &str) -> std::io::Result<()> {
@@ -252,7 +271,7 @@ fn add_package(dir: &Path) -> std::io::Result<()> {
     let (msix, cer) = (dir.join("RoboPasteMenu.msix"), dir.join("RoboPasteMenu.cer"));
     replace(&dir.join("RoboPasteMenu.dll"), MENU_DLL)?;
     std::fs::write(&msix, MENU_MSIX)?;
-    if package_installed() {
+    if package().is_some_and(|p| p.contains(MENU_VERSION)) {
         return Ok(());
     }
     let q = |p: &Path| p.to_string_lossy().replace('\'', "''");
@@ -261,7 +280,8 @@ fn add_package(dir: &Path) -> std::io::Result<()> {
         // Not trusted yet.
         std::fs::write(&cer, MENU_CER)?;
         certutil(&format!("-f -addstore TrustedPeople \"{}\"", cer.display()))?;
-        powershell(&add)?;
+        // Replacing an older one fails while Explorer is using it.
+        powershell(&format!("try {{ {add} }} catch {{ Get-AppxPackage RoboPaste.Menu | Remove-AppxPackage; {add} }}"))?;
     }
     Ok(())
 }
@@ -280,12 +300,12 @@ pub fn install() -> std::io::Result<()> {
         std::fs::copy(&me, &exe)?;
         let _ = std::fs::remove_file(&old);
     }
-    let ico = dir.join("RoboPaste.ico");
-    std::fs::write(&ico, icon_file())?;
+    let ico = dir.join("Robo-Paste.ico");
+    std::fs::write(&ico, include_bytes!("../assets/icon.ico"))?;
 
     let c = classes()?;
     let (k, _) = c.create_subkey(clsid_key())?;
-    k.set_value("", &"RoboPaste")?;
+    k.set_value("", &"Robo-Paste")?;
     k.create_subkey("LocalServer32")?.0.set_value("", &format!("\"{}\"", exe.display()))?;
     for (key, paste) in VERBS {
         let (k, _) = c.create_subkey(key)?;
@@ -302,6 +322,9 @@ pub fn install() -> std::io::Result<()> {
     }
     make_shortcut(&exe, &ico).map_err(std::io::Error::other)?;
     let short = add_package(&dir);
+    // Names used before 0.4.0.
+    let _ = std::fs::remove_file(shortcut("RoboPaste.lnk"));
+    let _ = std::fs::remove_file(dir.join("RoboPaste.ico"));
     if short.is_ok() {
         // The package's entries show in the full menu too; avoid doubles.
         for (key, _) in VERBS.iter().filter(|v| !v.0.starts_with("Drive")) {
@@ -313,9 +336,10 @@ pub fn install() -> std::io::Result<()> {
 }
 
 pub fn uninstall() -> std::io::Result<()> {
-    if package_installed() {
+    if package().is_some() {
         powershell("Get-AppxPackage RoboPaste.Menu | Remove-AppxPackage")?;
-        let _ = certutil(&format!("-delstore TrustedPeople {MENU_THUMB}"));
+        // By name, so certificates from earlier versions go too.
+        let _ = certutil("-delstore TrustedPeople \"RoboPaste Local Build\"");
     }
     let c = classes()?;
     for key in VERBS.iter().map(|v| v.0.to_string()).chain([clsid_key()]) {
@@ -324,7 +348,9 @@ pub fn uninstall() -> std::io::Result<()> {
             _ => {}
         }
     }
-    let _ = std::fs::remove_file(shortcut());
+    for name in ["Robo-Paste.lnk", "RoboPaste.lnk"] {
+        let _ = std::fs::remove_file(shortcut(name));
+    }
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     Ok(())
 }
@@ -335,7 +361,7 @@ fn make_shortcut(exe: &Path, ico: &Path) -> Result<()> {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(PCWSTR(wide(exe).as_ptr()))?;
         l.SetIconLocation(PCWSTR(wide(ico).as_ptr()), 0)?;
-        l.cast::<IPersistFile>()?.Save(PCWSTR(wide(shortcut()).as_ptr()), true)
+        l.cast::<IPersistFile>()?.Save(PCWSTR(wide(shortcut("Robo-Paste.lnk")).as_ptr()), true)
     }
 }
 
@@ -354,68 +380,6 @@ pub fn set_autostart(id: &str, on: bool) {
     } else {
         let _ = k.delete_value(name);
     }
-}
-
-// ---------------------------------------------------------------------------
-// Icon: two overlapping pages, the front one with a tick
-// ---------------------------------------------------------------------------
-
-pub const ICON: usize = 64;
-
-pub fn icon_rgba() -> Vec<u8> {
-    const S: usize = 4; // supersampling
-    let inside = |x: f32, y: f32, l: f32, t: f32, r: f32, b: f32| {
-        let rad = 6.0;
-        let (dx, dy) = ((l + rad - x).max(x - r + rad).max(0.0), (t + rad - y).max(y - b + rad).max(0.0));
-        dx * dx + dy * dy <= rad * rad
-    };
-    let near = |x: f32, y: f32, (ax, ay): (f32, f32), (bx, by): (f32, f32)| {
-        let t = (((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax).powi(2) + (by - ay).powi(2))).clamp(0.0, 1.0);
-        (x - ax - t * (bx - ax)).hypot(y - ay - t * (by - ay)) < 3.4
-    };
-    let mut out = Vec::with_capacity(ICON * ICON * 4);
-    for py in 0..ICON {
-        for px in 0..ICON {
-            let mut sum = [0f32; 4];
-            for s in 0..S * S {
-                let x = px as f32 + (s % S) as f32 / S as f32;
-                let y = py as f32 + (s / S) as f32 / S as f32;
-                let c = if inside(x, y, 20.0, 16.0, 60.0, 62.0) {
-                    if near(x, y, (30.0, 40.0), (37.0, 48.0)) || near(x, y, (37.0, 48.0), (51.0, 30.0)) { [255.0; 3] } else { [0.0, 120.0, 212.0] }
-                } else if inside(x, y, 4.0, 2.0, 44.0, 48.0) {
-                    [140.0, 190.0, 232.0]
-                } else {
-                    continue;
-                };
-                for k in 0..3 {
-                    sum[k] += c[k];
-                }
-                sum[3] += 1.0;
-            }
-            let n = sum[3].max(1.0);
-            out.extend([(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, (sum[3] * 255.0 / (S * S) as f32) as u8]);
-        }
-    }
-    out
-}
-
-fn icon_file() -> Vec<u8> {
-    let n = ICON as u32;
-    let mask = (n / 8 * n) as usize;
-    let size = 40 + n * n * 4 + mask as u32;
-    let mut f = vec![0, 0, 1, 0, 1, 0, n as u8, n as u8, 0, 0, 1, 0, 32, 0];
-    f.extend(size.to_le_bytes());
-    f.extend(22u32.to_le_bytes());
-    for v in [40, n, n * 2, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
-        f.extend(v.to_le_bytes());
-    }
-    for row in icon_rgba().chunks(ICON * 4).rev() {
-        for p in row.chunks(4) {
-            f.extend([p[2], p[1], p[0], p[3]]);
-        }
-    }
-    f.resize(f.len() + mask, 0);
-    f
 }
 
 /// Plays Explorer's part: needs the class registered by a running

@@ -1,6 +1,6 @@
-//! RoboPaste's entries in Windows 11's short right-click menu.
+//! Robo-Paste's entries in Windows 11's short right-click menu.
 //! Windows loads this in a helper process (dllhost), not in Explorer. It only
-//! hands the selection to RoboPaste.exe through RoboPaste's COM class.
+//! hands the selection to RoboPaste.exe through Robo-Paste's COM class.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -15,7 +15,7 @@ use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::*;
 
 const APP: GUID = GUID::from_u128(0x7b1c3f52_64de_4c0b_9a3e_2f8d51c6e0a7);
-/// Tells RoboPaste the item is a destination, not something to copy.
+/// Tells Robo-Paste the item is a destination, not something to copy.
 const PASTE: MODIFIERKEYS_FLAGS = MODIFIERKEYS_FLAGS(0x4000_0000);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -57,7 +57,7 @@ fn text(s: PCWSTR) -> Result<PWSTR> {
     unsafe { SHStrDupW(s) }
 }
 
-/// RoboPaste.ico sits next to this DLL.
+/// Robo-Paste.ico sits next to this DLL.
 fn icon() -> Result<PWSTR> {
     unsafe {
         let mut m = HMODULE::default();
@@ -66,7 +66,7 @@ fn icon() -> Result<PWSTR> {
         let n = GetModuleFileNameW(Some(m), &mut b) as usize;
         let p = String::from_utf16_lossy(&b[..n]);
         let dir = p.rsplit_once('\\').map_or("", |x| x.0);
-        text(PCWSTR(HSTRING::from(format!("{dir}\\RoboPaste.ico")).as_ptr()))
+        text(PCWSTR(HSTRING::from(format!("{dir}\\Robo-Paste.ico")).as_ptr()))
     }
 }
 
@@ -116,7 +116,7 @@ impl IExplorerCommand_Impl for Command_Impl {
                 None => self.folder()?,
             };
             let data: IDataObject = items.BindToHandler(None, &BHID_DataObject)?;
-            // Started by Windows itself, so RoboPaste runs as a normal program
+            // Started by Windows itself, so Robo-Paste runs as a normal program
             // outside this package.
             let app: IDropTarget = CoCreateInstance(&APP, None, CLSCTX_LOCAL_SERVER)?;
             let _ = CoAllowSetForegroundWindow(&app, None);
@@ -201,14 +201,14 @@ mod tests {
             for (i, want) in ["Robocopy to...", "Robo-Paste into this", "Robo-Paste here"].iter().enumerate() {
                 let c = command(i);
                 assert_eq!(c.GetTitle(None).unwrap().to_string().unwrap(), *want);
-                assert!(c.GetIcon(None).unwrap().to_string().unwrap().ends_with("\\RoboPaste.ico"));
+                assert!(c.GetIcon(None).unwrap().to_string().unwrap().ends_with("\\Robo-Paste.ico"));
                 assert_eq!(DllCanUnloadNow(), S_FALSE);
             }
             assert_eq!(DllCanUnloadNow(), S_OK);
         }
     }
 
-    /// Opens the installed RoboPaste for real. Run by hand:
+    /// Opens the installed Robo-Paste for real. Run by hand:
     /// `MENU_KIND=0 MENU_ITEM=C:\some\file cargo test -p robopaste-menu -- --ignored`
     #[test]
     #[ignore]

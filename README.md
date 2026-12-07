@@ -1,4 +1,4 @@
-# RoboPaste
+# <img src="assets/icon.svg" width="40" alt=""> Robo-Paste
 
 Robocopy from Explorer's right-click menu, with resume after a restart and
 checksum verification. 64-bit Windows 10/11, Rust + egui. Copying needs no
@@ -13,18 +13,17 @@ It only copies: it never moves or mirrors, and asks before replacing files.
 
 ## Download
 
-Get `robopaste-vX.Y.Z.exe` from the [latest release](https://github.com/nilsfriden/robopaste/releases/latest),
+Get `robo-paste-vX.Y.Z.exe` from the [latest release](https://github.com/nilsfriden/robopaste/releases/latest),
 open it and click **Add to right-click menu**. The exe isn't signed, so Windows
 SmartScreen may warn the first time.
 
 Windows 11 only shows signed packages in its short menu, so setup asks for
-administrator permission once, to trust RoboPaste's certificate (added to the
+administrator permission once, to trust Robo-Paste's certificate (added to the
 PC's Trusted People store). Its private key was deleted after signing. Say no
 and the entries are under "Show more options" instead. **Remove from
 right-click menu**, under Options, takes out the menu and the certificate.
 
-**Updating:** remove the menu in the old version (**Remove it** in 0.2.0), then
-add it from the new one.
+**Updating:** open the new version and click **Update right-click menu**.
 
 ## How it works
 

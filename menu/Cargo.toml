@@ -3,7 +3,7 @@ name = "robopaste-menu"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "RoboPaste's entries in the Windows 11 short right-click menu"
+description = "Robo-Paste's entries in the Windows 11 short right-click menu"
 
 [lib]
 name = "RoboPasteMenu"

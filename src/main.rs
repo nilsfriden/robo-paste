@@ -1,4 +1,4 @@
-// RoboPaste: right-click robocopy that survives restarts and verifies copies.
+// Robo-Paste: right-click robocopy that survives restarts and verifies copies.
 //
 //   robopaste.exe                  opens the window
 //   robopaste.exe --paste <dir>    copy the files on the clipboard into <dir>
@@ -132,7 +132,7 @@ impl App {
         if self.sources.is_empty() {
             self.note = "Copy some files in Explorer first (Ctrl+C).".into();
         } else if cut {
-            self.note = "These files were cut. RoboPaste copies them and leaves the originals.".into();
+            self.note = "These files were cut. Robo-Paste copies them and leaves the originals.".into();
         } else {
             self.start_new();
         }
@@ -174,7 +174,7 @@ impl App {
             None => match store::lock(&job.id) {
                 Some(l) => l,
                 None => {
-                    self.note = "That copy is open in another RoboPaste window.".into();
+                    self.note = "That copy is open in another Robo-Paste window.".into();
                     return;
                 }
             },
@@ -347,8 +347,8 @@ impl App {
 
         let mut r = None;
         if self.menu != shell::Menu::Short && !self.from_menu {
-            let help = "Windows 11 only allows signed entries in its short menu, so Windows asks for administrator permission to trust RoboPaste's certificate (certutil).";
-            r = ui.button("Add to right-click menu").on_hover_text(help).clicked().then(shell::install);
+            let help = "Windows 11 only allows signed entries in its short menu, so Windows asks for administrator permission to trust Robo-Paste's certificate (certutil).";
+            r = ui.button(if self.menu == shell::Menu::Old { "Update right-click menu" } else { "Add to right-click menu" }).on_hover_text(help).clicked().then(shell::install);
         }
         egui::CollapsingHeader::new("Options").show(ui, |ui| {
             let o = &mut self.opts;
@@ -606,9 +606,9 @@ impl eframe::App for App {
         let title = match &self.run {
             Some(r) if active && matches!(r.phase, Phase::Copying | Phase::Verifying) => {
                 let t = r.ctl.total.load(SeqCst).max(1);
-                format!("{}% - RoboPaste", r.ctl.done.load(SeqCst) * 100 / t)
+                format!("{}% - Robo-Paste", r.ctl.done.load(SeqCst) * 100 / t)
             }
-            _ => "RoboPaste".into(),
+            _ => "Robo-Paste".into(),
         };
         if ctx.input(|i| i.viewport().title.as_ref() != Some(&title)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
@@ -678,14 +678,14 @@ fn main() {
         _ => app = App::new(),
     }
 
-    let icon = egui::IconData { rgba: shell::icon_rgba(), width: shell::ICON as u32, height: shell::ICON as u32 };
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("RoboPaste").with_inner_size([WIDTH, 170.0]).with_resizable(false).with_maximize_button(false).with_icon(icon),
+        viewport: egui::ViewportBuilder::default().with_title("Robo-Paste").with_inner_size([WIDTH, 170.0]).with_resizable(false).with_maximize_button(false).with_icon(icon),
         centered: true,
         ..Default::default()
     };
     let _ = eframe::run_native(
-        "RoboPaste",
+        "Robo-Paste",
         options,
         Box::new(|cc| {
             // The Windows font looks at home and has more letters than the built-in one.

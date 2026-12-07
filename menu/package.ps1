@@ -1,7 +1,8 @@
 # Builds and signs menu\out\RoboPasteMenu.msix with a new one-off certificate.
 # The private key is deleted right after signing, so nobody (including us) can
 # sign anything else that PCs trusting this certificate would accept.
-# Only needed when AppxManifest.xml changes, not when the DLL or exe does.
+# Only needed when AppxManifest.xml changes, not when the DLL or exe does. Raise
+# the version there and in MENU_VERSION (src/shell.rs) first.
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $out = Join-Path $here 'out'
@@ -9,12 +10,12 @@ $kit = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
 New-Item -ItemType Directory -Force $out, "$here\package\Assets" | Out-Null
 
 Add-Type -AssemblyName System.Drawing
-$ico = New-Object Drawing.Icon "$env:LOCALAPPDATA\Programs\RoboPaste\RoboPaste.ico", 64, 64
+$png = [Drawing.Image]::FromFile("$here\..\assets\icon.png")
 foreach ($n in 44, 150) {
     $b = New-Object Drawing.Bitmap $n, $n
     $g = [Drawing.Graphics]::FromImage($b)
     $g.InterpolationMode = 'HighQualityBicubic'
-    $g.DrawImage($ico.ToBitmap(), 0, 0, $n, $n)
+    $g.DrawImage($png, 0, 0, $n, $n)
     $b.Save("$here\package\Assets\$n.png")
 }
 
@@ -30,7 +31,6 @@ try {
     & "$kit\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $msix
     if ($LASTEXITCODE) { throw 'signtool failed' }
     Export-Certificate -Cert $cert -FilePath "$out\RoboPasteMenu.cer" | Out-Null
-    Set-Content "$out\thumbprint.txt" $cert.Thumbprint -NoNewline -Encoding ascii
 } finally {
     Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
 }

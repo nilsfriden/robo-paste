@@ -51,7 +51,7 @@ pub fn set_attributes(p: &Path, attrs: u32) {
     }
 }
 
-/// If RoboPaste is killed, Windows ends robocopy too, so two runs never
+/// If Robo-Paste is killed, Windows ends robocopy too, so two runs never
 /// write the same files.
 pub fn die_with_us(child: &std::process::Child) {
     use std::os::windows::io::AsRawHandle;
