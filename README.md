@@ -13,7 +13,7 @@ It only copies: it never moves or mirrors, and asks before replacing files.
 
 ## Download
 
-Get `robo-paste-vX.Y.Z.exe` from the [latest release](https://github.com/nilsfriden/robopaste/releases/latest),
+Get `robo-paste-vX.Y.Z.exe` from the [latest release](https://github.com/nilsfriden/robo-paste/releases/latest),
 open it and click **Add to right-click menu**. The exe isn't signed, so Windows
 SmartScreen may warn the first time.
 
