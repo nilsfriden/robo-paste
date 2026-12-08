@@ -57,7 +57,7 @@ pub fn clipboard_files() -> (Vec<PathBuf>, bool) {
 }
 
 // ---------------------------------------------------------------------------
-// "Robocopy to...": Explorer starts us with -Embedding and hands over the
+// "Robocopy to…": Explorer starts us with -Embedding and hands over the
 // whole selection at once. (A plain command would start one copy of the
 // program per selected file.) Runs outside Explorer, so it can't crash it.
 // ---------------------------------------------------------------------------
@@ -309,7 +309,7 @@ pub fn install() -> std::io::Result<()> {
     k.create_subkey("LocalServer32")?.0.set_value("", &format!("\"{}\"", exe.display()))?;
     for (key, paste) in VERBS {
         let (k, _) = c.create_subkey(key)?;
-        k.set_value("MUIVerb", &if !paste { "Robocopy to..." } else if key.contains("ackground") { "Robo-Paste here" } else { "Robo-Paste into this" })?;
+        k.set_value("MUIVerb", &if !paste { "Robocopy to…" } else if key.contains("ackground") { "Robo-Paste here" } else { "Robo-Paste into this" })?;
         k.set_value("Icon", &ico.display().to_string())?;
         if paste {
             k.set_value("MultiSelectModel", &"Single")?;

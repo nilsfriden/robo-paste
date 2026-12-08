@@ -85,7 +85,7 @@ impl Command_Impl {
 impl IExplorerCommand_Impl for Command_Impl {
     fn GetTitle(&self, _: Ref<IShellItemArray>) -> Result<PWSTR> {
         text(match self.kind {
-            Kind::CopyTo => w!("Robocopy to..."),
+            Kind::CopyTo => w!("Robocopy to…"),
             Kind::PasteInto => w!("Robo-Paste into this"),
             Kind::PasteHere => w!("Robo-Paste here"),
         })
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn titles_icon_and_unload() {
         unsafe {
-            for (i, want) in ["Robocopy to...", "Robo-Paste into this", "Robo-Paste here"].iter().enumerate() {
+            for (i, want) in ["Robocopy to…", "Robo-Paste into this", "Robo-Paste here"].iter().enumerate() {
                 let c = command(i);
                 assert_eq!(c.GetTitle(None).unwrap().to_string().unwrap(), *want);
                 assert!(c.GetIcon(None).unwrap().to_string().unwrap().ends_with("\\Robo-Paste.ico"));

@@ -2,11 +2,13 @@
 
 Robocopy from Explorer's right-click menu, with resume after a restart and
 checksum verification. 64-bit Windows 10/11, Rust + egui. Copying needs no
-admin rights.
+admin rights. The window follows Windows between dark and light.
+
+![Robo-Paste](docs/preview.png)
 
 - **Robo-Paste here**: Ctrl+C files, right-click the destination. Copying
   starts at once.
-- **Robocopy to...**: right-click files or folders, then pick a destination.
+- **Robocopy to…**: right-click files or folders, then pick a destination.
 - Both are in Windows 11's short menu. For drives, use "Show more options".
 
 It only copies: it never moves or mirrors, and asks before replacing files.
@@ -55,4 +57,5 @@ Use a short folder path; the Microsoft linker fails on very long ones.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The bundled fonts, Jost and JetBrains Mono, are under
+the SIL Open Font License (texts in `assets/fonts`).
