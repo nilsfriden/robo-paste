@@ -57,5 +57,5 @@ Use a short folder path; the Microsoft linker fails on very long ones.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled fonts, Jost and JetBrains Mono, are under
+MIT, see [LICENSE](LICENSE). The bundled font, Inter, is under
 the SIL Open Font License (texts in `assets/fonts`).

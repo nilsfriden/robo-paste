@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use store::{Job, Options, Policy};
-use theme::{mono, mono_small, palette};
+use theme::palette;
 
 #[derive(Clone, Copy, PartialEq)]
 enum After {
@@ -96,12 +96,12 @@ fn heading(ui: &mut egui::Ui, tone: Tone, text: impl Into<String>) {
         Tone::Warn => p.warn,
         Tone::Error => p.error,
     };
-    ui.add(egui::Label::new(theme::strong(text, 16.0).color(color)).wrap());
+    ui.add(egui::Label::new(theme::strong(text, 15.0).color(color)).wrap());
 }
 
 /// "Copying name" on one line. A long name keeps its end.
 fn heading_name(ui: &mut egui::Ui, tone: Tone, what: &str, name: &str) {
-    let font = theme::strong_font(16.0);
+    let font = theme::strong_font(15.0);
     let used: f32 = ui.ctx().fonts_mut(|f| what.chars().chain([' ']).map(|c| f.glyph_width(&font, c)).sum());
     let name = theme::fit_start(ui, name, &font, ui.available_width() - used - 4.0);
     heading(ui, tone, format!("{what} {name}"));
@@ -109,11 +109,11 @@ fn heading_name(ui: &mut egui::Ui, tone: Tone, what: &str, name: &str) {
 
 /// Counts, sizes and speeds.
 fn facts(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    ui.label(mono_small(text).weak())
+    ui.label(egui::RichText::new(text).small().weak())
 }
 
 fn button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(mono(text))
+    theme::button(text)
 }
 
 fn open(what: &std::path::Path) {
@@ -309,15 +309,15 @@ impl App {
             let mut remove = None;
             theme::well(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                egui::ScrollArea::vertical().max_height(130.0).auto_shrink([false, true]).show_rows(ui, 26.0, self.sources.len(), |ui, rows| {
+                egui::ScrollArea::vertical().max_height(130.0).auto_shrink([false, true]).show_rows(ui, theme::ROW, self.sources.len(), |ui, rows| {
                     for i in rows {
                         let p = &self.sources[i];
                         theme::list_row(ui, |ui| {
-                            if ui.add(egui::Button::new(mono("×").weak()).small().frame(false)).on_hover_text("Remove").clicked() {
+                            if ui.add(egui::Button::new(egui::RichText::new("×").weak()).small().frame(false)).on_hover_text("Remove").clicked() {
                                 remove = Some(i);
                             }
                             let name = theme::fit_path(ui, &engine::target_name(p), ui.available_width() - 12.0);
-                            ui.label(mono(name)).on_hover_text(p.to_string_lossy());
+                            ui.label(name).on_hover_text(p.to_string_lossy());
                         });
                     }
                 });
@@ -341,7 +341,7 @@ impl App {
 
         ui.horizontal(|ui| {
             theme::field_borders(ui);
-            ui.add(egui::TextEdit::singleline(&mut self.dest).font(egui::TextStyle::Monospace).desired_width(ui.available_width() - 88.0).hint_text(mono("Copy to")));
+            ui.add(egui::TextEdit::singleline(&mut self.dest).desired_width(ui.available_width() - 88.0).hint_text("Copy to"));
             ui.visuals_mut().widgets.inactive.bg_stroke.color = palette(ui).line;
             if ui.add(button("Browse…")).clicked() {
                 if let Some(d) = rfd::FileDialog::new().set_directory(self.dest.trim()).pick_folder() {
@@ -370,11 +370,12 @@ impl App {
         }
         theme::fold(ui, "options", "Options", false, false, |ui| {
             let o = &mut self.opts;
-            ui.style_mut().override_text_style = Some(egui::TextStyle::Monospace);
             ui.spacing_mut().item_spacing.y = 4.0;
             theme::field_borders(ui);
-            ui.checkbox(&mut o.verify, "Verify with checksums").on_hover_text("Reads every file back from both disks after copying and compares them.\nTakes about as long as the copy itself.");
-            ui.checkbox(&mut o.autostart, "Continue after a restart").on_hover_text("When you sign in to Windows. Uses a startup entry that only exists while a copy runs.");
+            theme::checks(ui, |ui| {
+                ui.checkbox(&mut o.verify, "Verify with checksums").on_hover_text("Reads every file back from both disks after copying and compares them.\nTakes about as long as the copy itself.");
+                ui.checkbox(&mut o.autostart, "Continue after a restart").on_hover_text("When you sign in to Windows. Uses a startup entry that only exists while a copy runs.");
+            });
             egui::Grid::new("more").num_columns(2).show(ui, |ui| {
                 ui.label("Files at once").on_hover_text("Robocopy /MT\nAutomatic uses 8 for many small files, otherwise 1.");
                 egui::ComboBox::from_id_salt("mt").selected_text(if o.threads == 0 { "Automatic".into() } else { o.threads.to_string() }).show_ui(ui, |ui| {
@@ -392,10 +393,10 @@ impl App {
                 });
                 ui.end_row();
                 ui.label("Skip files").on_hover_text("Robocopy /XF\nApplies inside folders. Separate with semicolons.");
-                ui.add(egui::TextEdit::singleline(&mut o.exclude_files).font(egui::TextStyle::Monospace).hint_text("*.tmp; Thumbs.db"));
+                ui.add(egui::TextEdit::singleline(&mut o.exclude_files).hint_text("e.g. *.tmp; Thumbs.db"));
                 ui.end_row();
                 ui.label("Skip folders").on_hover_text("Robocopy /XD\nBy name. Separate with semicolons.");
-                ui.add(egui::TextEdit::singleline(&mut o.exclude_dirs).font(egui::TextStyle::Monospace).hint_text("CacheClip; Proxy"));
+                ui.add(egui::TextEdit::singleline(&mut o.exclude_dirs).hint_text("e.g. CacheClip; Proxy"));
                 ui.end_row();
             });
             if self.menu != shell::Menu::Off && ui.add(button("Remove from right-click menu")).clicked() {
@@ -520,7 +521,7 @@ impl App {
                         " ".into() // keeps the buttons still
                     })
                     .on_hover_text(&more);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(mono_small(format!("{:.0}%", (frac * 100.0).floor()))));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(egui::RichText::new(format!("{:.0}%", (frac * 100.0).floor())).small()));
                 });
             }
             _ => heading(ui, Tone::Plain, "Preparing…"),
@@ -533,6 +534,7 @@ impl App {
         let mut stop = None;
         match r.ask {
             None => {
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if !asking && ui.add(button("Pause")).clicked() {
                         stop = Some(After::Pause);
@@ -574,7 +576,7 @@ impl App {
                     for (p, why) in wrong.chain(o.failed.iter().map(|f| (&f.0, f.1.as_str()))).take(500) {
                         ui.add_space(4.0);
                         let name = theme::fit_path(ui, &engine::target_name(p), ui.available_width() - 12.0);
-                        ui.label(mono(name)).on_hover_text(p.to_string_lossy());
+                        ui.label(name).on_hover_text(p.to_string_lossy());
                         ui.label(egui::RichText::new(why.split(" (os error").next().unwrap_or(why)).small().weak());
                     }
                     ui.add_space(4.0);
@@ -589,6 +591,7 @@ impl App {
             facts(ui, format!("{} skipped", plural(o.links, "link"))).on_hover_text("Symbolic links and junctions, which point to other places.");
         }
         let mut again = None;
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
             if bad > 0 && ui.add(theme::primary(ui, "Try again")).clicked() {
                 let mut j = job.clone();
@@ -650,11 +653,12 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         }
 
+        theme::title_bar(ui);
         let mut height = 0.0;
         let bg = palette(ui).bg;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let r = egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                let r = egui::Frame::new().inner_margin(egui::Margin::same(20)).show(ui, |ui| {
                     if self.run.is_some() { self.progress(ui) } else { self.setup(ui) }
                 });
                 height = r.response.rect.height();
